@@ -1,6 +1,13 @@
 ## ----setup, include=FALSE-----------------------------------------------------
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
 
+## ----smooth-hazard-example, eval=FALSE----------------------------------------
+# # X contains x1 and x2. Use screen.all if naming features explicitly.
+# smooth_fit <- surv.survPen(
+#   time, event, X, newdata, new.times,
+#   formula = ~ tensor(.supersurv_time, x1, df = c(4, 4)) + x2
+# )
+
 ## ----custom-learner-----------------------------------------------------------
 my.surv.km <- function(time, event, X, newdata, new.times,
                        obsWeights = NULL, id = NULL, ...) {

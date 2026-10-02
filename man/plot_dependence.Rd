@@ -44,7 +44,7 @@ if (FALSE) {
     model = fit,
     X_explain = X[1:20, , drop = FALSE],
     X_background = X[21:50, , drop = FALSE],
-    nsim = 5
+    nsim = 5, eval_time = 100
   )
 
   plot_dependence(

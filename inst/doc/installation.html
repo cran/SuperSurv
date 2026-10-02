@@ -48,6 +48,7 @@ overflow: visible;
 }
 </style>
 <style type="text/css" data-origin="pandoc">
+html { -webkit-text-size-adjust: 100%; }
 pre > code.sourceCode { white-space: pre; position: relative; }
 pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
 pre > code.sourceCode > span:empty { height: 1.2em; }
@@ -348,8 +349,8 @@ ensemble learning techniques for right-censored data and is motivated by
 recent advances in machine learning-based survival curve estimation
 (Westling et al., 2024) and unified ensemble modeling for survival
 analysis (Lyu et al., 2026).</p>
-<p>However, installing 19 different machine learning engines at once can
-take a long time and cause dependency conflicts on some operating
+<p>However, installing every optional machine learning engine at once
+can take a long time and cause dependency conflicts on some operating
 systems.</p>
 <p>To make your experience as smooth as possible, <code>SuperSurv</code>
 uses a <strong>Modular Dependency Philosophy</strong>.</p>
@@ -374,7 +375,7 @@ directly from GitHub using the <code>devtools</code> or
 modeling and screening wrappers:</p>
 <div class="sourceCode" id="cb2"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a><span class="fu">library</span>(SuperSurv)</span>
 <span id="cb2-2"><a href="#cb2-2" tabindex="-1"></a></span>
-<span id="cb2-3"><a href="#cb2-3" tabindex="-1"></a><span class="co"># See all 19 prediction models and 6 screening algorithms!</span></span>
+<span id="cb2-3"><a href="#cb2-3" tabindex="-1"></a><span class="co"># See all 24 prediction models and 6 screening algorithms.</span></span>
 <span id="cb2-4"><a href="#cb2-4" tabindex="-1"></a><span class="fu">list_wrappers</span>()</span></code></pre></div>
 <hr />
 </div>
@@ -393,24 +394,32 @@ used machine learning and interpretability engines:</p>
 <span id="cb3-3"><a href="#cb3-3" tabindex="-1"></a>  <span class="st">&quot;survival&quot;</span>,        <span class="co"># Classical Cox models</span></span>
 <span id="cb3-4"><a href="#cb3-4" tabindex="-1"></a>  <span class="st">&quot;randomForestSRC&quot;</span>, <span class="co"># Random Survival Forests</span></span>
 <span id="cb3-5"><a href="#cb3-5" tabindex="-1"></a>  <span class="st">&quot;ranger&quot;</span>,          <span class="co"># Fast Random Forests</span></span>
-<span id="cb3-6"><a href="#cb3-6" tabindex="-1"></a>  <span class="st">&quot;xgboost&quot;</span>,         <span class="co"># Extreme Gradient Boosting</span></span>
-<span id="cb3-7"><a href="#cb3-7" tabindex="-1"></a>  <span class="st">&quot;glmnet&quot;</span>,          <span class="co"># Elastic Net &amp; Penalized Regression</span></span>
-<span id="cb3-8"><a href="#cb3-8" tabindex="-1"></a>  <span class="st">&quot;rpart&quot;</span>,           <span class="co"># Decision Trees</span></span>
-<span id="cb3-9"><a href="#cb3-9" tabindex="-1"></a>  <span class="st">&quot;survex&quot;</span>           <span class="co"># Time-Dependent XAI (Interpretability)</span></span>
-<span id="cb3-10"><a href="#cb3-10" tabindex="-1"></a>)</span>
-<span id="cb3-11"><a href="#cb3-11" tabindex="-1"></a></span>
-<span id="cb3-12"><a href="#cb3-12" tabindex="-1"></a><span class="co"># Identify which ones you are missing</span></span>
-<span id="cb3-13"><a href="#cb3-13" tabindex="-1"></a>missing_pkgs <span class="ot">&lt;-</span> ml_packages[<span class="sc">!</span>(ml_packages <span class="sc">%in%</span> <span class="fu">installed.packages</span>()[,<span class="st">&quot;Package&quot;</span>])]</span>
+<span id="cb3-6"><a href="#cb3-6" tabindex="-1"></a>  <span class="st">&quot;grf&quot;</span>,             <span class="co"># Generalized Random Forests</span></span>
+<span id="cb3-7"><a href="#cb3-7" tabindex="-1"></a>  <span class="st">&quot;xgboost&quot;</span>,         <span class="co"># Extreme Gradient Boosting</span></span>
+<span id="cb3-8"><a href="#cb3-8" tabindex="-1"></a>  <span class="st">&quot;glmnet&quot;</span>,          <span class="co"># Elastic Net &amp; Penalized Regression</span></span>
+<span id="cb3-9"><a href="#cb3-9" tabindex="-1"></a>  <span class="st">&quot;mboost&quot;</span>,          <span class="co"># Component-Wise Cox Boosting</span></span>
+<span id="cb3-10"><a href="#cb3-10" tabindex="-1"></a>  <span class="st">&quot;flexsurv&quot;</span>,        <span class="co"># Flexible Parametric Survival Models</span></span>
+<span id="cb3-11"><a href="#cb3-11" tabindex="-1"></a>  <span class="st">&quot;rpart&quot;</span>,           <span class="co"># Decision Trees</span></span>
+<span id="cb3-12"><a href="#cb3-12" tabindex="-1"></a>  <span class="st">&quot;survex&quot;</span>           <span class="co"># Time-Dependent XAI (Interpretability)</span></span>
+<span id="cb3-13"><a href="#cb3-13" tabindex="-1"></a>)</span>
 <span id="cb3-14"><a href="#cb3-14" tabindex="-1"></a></span>
-<span id="cb3-15"><a href="#cb3-15" tabindex="-1"></a><span class="co"># Install the missing ones</span></span>
-<span id="cb3-16"><a href="#cb3-16" tabindex="-1"></a><span class="cf">if</span>(<span class="fu">length</span>(missing_pkgs)) <span class="fu">install.packages</span>(missing_pkgs)</span></code></pre></div>
+<span id="cb3-15"><a href="#cb3-15" tabindex="-1"></a><span class="co"># Identify which ones you are missing</span></span>
+<span id="cb3-16"><a href="#cb3-16" tabindex="-1"></a>missing_pkgs <span class="ot">&lt;-</span> ml_packages[<span class="sc">!</span>(ml_packages <span class="sc">%in%</span> <span class="fu">installed.packages</span>()[,<span class="st">&quot;Package&quot;</span>])]</span>
+<span id="cb3-17"><a href="#cb3-17" tabindex="-1"></a></span>
+<span id="cb3-18"><a href="#cb3-18" tabindex="-1"></a><span class="co"># Install the missing ones</span></span>
+<span id="cb3-19"><a href="#cb3-19" tabindex="-1"></a><span class="cf">if</span>(<span class="fu">length</span>(missing_pkgs)) <span class="fu">install.packages</span>(missing_pkgs)</span></code></pre></div>
 <div id="specialized-packages" class="section level3">
 <h3>Specialized Packages</h3>
 <p>A few wrappers require specialized packages that you might only need
 for niche use cases: * <code>surv.svm</code>: Requires
 <code>survivalsvm</code> * <code>surv.gam</code>: Requires
 <code>mgcv</code> * <code>surv.coxboost</code>: Requires
-<code>CoxBoost</code></p>
+<code>CoxBoost</code> * <code>surv.deepsurv</code> and
+<code>surv.deephit</code>: Require the R packages
+<code>survivalmodels</code> and <code>reticulate</code>, plus importable
+Python modules <code>torch</code>, <code>torchtuples</code>, and
+<code>pycox</code>. SuperSurv does not install or modify Python
+environments automatically.</p>
 <hr />
 </div>
 </div>

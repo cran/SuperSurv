@@ -60,11 +60,11 @@ To keep installation lightweight, several heavier machine-learning engines are l
 
 ### Prediction learners
 
-- **Machine learning:** random forests, gradient boosting, XGBoost, support vector machines, BART, ranger
-- **Penalized/high-dimensional:** elastic net, ridge regression, CoxBoost
+- **Machine learning:** random forests, generalized random forests, gradient boosting, XGBoost, support vector machines, BART, ranger, DeepSurv, DeepHit
+- **Penalized/high-dimensional:** elastic net, ridge regression, CoxBoost, component-wise Cox boosting
 - **Tree-based:** RPART
-- **Classical/parametric:** Cox proportional hazards, Weibull, exponential, log-logistic, log-normal, generic parametric models
-- **Smoothing/splines:** generalized additive models
+- **Classical/parametric:** Cox proportional hazards, Weibull, exponential, log-logistic, log-normal, generic parametric models, and generalized gamma/Gompertz/gamma through `surv.flexsurvreg`
+- **Smoothing/splines:** generalized additive models, flexible parametric spline models, and penalized smooth hazard models through `surv.survPen`
 - **Baseline models:** Kaplan–Meier
 
 ### Screening methods
@@ -76,6 +76,15 @@ To keep installation lightweight, several heavier machine-learning engines are l
 - random forest variable hunting
 
 The framework is extensible, and users can add custom learners and screeners. See the extensibility vignette for details.
+
+DeepSurv, DeepHit, and Cox-Time are experimental optional adapters. They require
+`survivalmodels`, `reticulate`, and a user-managed Python environment containing
+`torch`, `torchtuples`, and `pycox`; they currently accept only uniform
+observation weights. They support prediction from fitted objects in the active
+R/Python session; plain `saveRDS()` does not preserve their Python model objects.
+`surv.survPen` also accepts only uniform observation weights. Its one-sided
+formula interface allows nonlinear and time-varying effects; `surv.flexsurvreg`
+supports native observation weights. All of these backends remain optional.
 
 ---
 

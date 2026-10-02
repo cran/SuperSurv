@@ -48,6 +48,7 @@ overflow: visible;
 }
 </style>
 <style type="text/css" data-origin="pandoc">
+html { -webkit-text-size-adjust: 100%; }
 pre > code.sourceCode { white-space: pre; position: relative; }
 pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
 pre > code.sourceCode > span:empty { height: 1.2em; }
@@ -427,10 +428,11 @@ fallback.</p>
 <span id="cb4-15"><a href="#cb4-15" tabindex="-1"></a></span>
 <span id="cb4-16"><a href="#cb4-16" tabindex="-1"></a><span class="co"># Inspect which hyperparameter combination won!</span></span>
 <span id="cb4-17"><a href="#cb4-17" tabindex="-1"></a><span class="fu">round</span>(<span class="fu">event_weights</span>(fit_tuned), <span class="dv">3</span>)</span></code></pre></div>
-<p>By leveraging <code>create_grid()</code>, you can easily execute a
-massive hyperparameter search space across XGBoost, SVMs, or Random
-Forests, mathematically guaranteeing that your final ensemble minimizes
-the cross-validated risk without any manual trial-and-error!</p>
+<p>By using <code>create_grid()</code>, you can define candidate
+hyperparameter configurations systematically. The meta-learner estimates
+weights for the resulting candidate library under the selected
+cross-validated objective; performance should still be assessed on
+held-out data.</p>
 </div>
 
 

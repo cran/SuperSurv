@@ -4,6 +4,7 @@ knitr::opts_chunk$set(
   comment = "#>"
 )
 has_rpart <- requireNamespace("rpart", quietly = TRUE)
+has_ggplot2 <- requireNamespace("ggplot2", quietly = TRUE)
 
 ## ----setup, message=FALSE, warning=FALSE--------------------------------------
 library(SuperSurv)
@@ -12,13 +13,17 @@ library(survival)
 # Load built-in METABRIC data
 data("metabric", package = "SuperSurv")
 
-# Quick 80/20 Train-Test split
+# Use a fixed teaching subset so the package vignette remains quick to rebuild.
+# The full-data comparison used in the manuscript is provided separately in the
+# replication materials.
 set.seed(42)
-n_total <- nrow(metabric)
+example_idx <- sample(seq_len(nrow(metabric)), 200)
+metabric_example <- metabric[example_idx, ]
+n_total <- nrow(metabric_example)
 train_idx <- sample(1:n_total, 0.8 * n_total)
 
-train <- metabric[train_idx, ]
-test  <- metabric[-train_idx, ]
+train <- metabric_example[train_idx, ]
+test  <- metabric_example[-train_idx, ]
 
 # Extract just the X covariates (assuming they are named x0, x1, etc.)
 x_cols <- grep("^x", names(metabric), value = TRUE)
@@ -28,6 +33,12 @@ X_te <- test[, x_cols]
 # Define the prediction time grid (e.g., survival at 50, 100, 150, 200 months)
 new.times <- c(50, 100, 150, 200)
 
+common_control <- list(
+  saveFitLibrary = TRUE,
+  event.t.grid = seq(0, max(train$duration[train$event == 1]), length.out = 20),
+  cens.t.grid = seq(0, max(train$duration[train$event == 0]), length.out = 20)
+)
+
 ## ----define-library-----------------------------------------------------------
 my_library <- c("surv.coxph", "surv.weibull")
 if (has_rpart) {
@@ -36,6 +47,7 @@ if (has_rpart) {
 
 ## ----fit-models, results='hide', message=FALSE, warning=FALSE-----------------
 # Fit 1: Least Squares Meta-learner
+set.seed(2026)
 fit_ls <- SuperSurv(
   time = train$duration,
   event = train$event,
@@ -45,13 +57,14 @@ fit_ls <- SuperSurv(
   event.library = my_library,
   cens.library = my_library,
   metalearner = "brier", 
-  control = list(saveFitLibrary = TRUE), 
-  verbose = T,             # Turn to TRUE in practice to see progress!
+  control = common_control,
+  verbose = FALSE,
   selection = "ensemble",
-  nFolds = 5                   # 5-fold CV for the meta-learner
+  nFolds = 3
 )
 
 # Fit 2: Negative Log-Likelihood Meta-learner
+set.seed(2026) # Reuse the same cross-validation folds for a fair comparison.
 fit_nll <- SuperSurv(
   time = train$duration,
   event = train$event,
@@ -61,10 +74,10 @@ fit_nll <- SuperSurv(
   event.library = my_library,
   cens.library = my_library,
   metalearner = "logloss",       # Swap to nloglik
-  control = list(saveFitLibrary = TRUE), 
+  control = common_control,
   verbose = FALSE,
   selection = "ensemble",
-  nFolds = 5
+  nFolds = 3
 )
 
 ## ----object-interface---------------------------------------------------------
@@ -87,6 +100,26 @@ summary(fit_ls)
 cat("\n--- NLOGLIK METALEARNER ---\n")
 summary(fit_nll)
 
+## ----compare-objectives-------------------------------------------------------
+benchmark_ls <- eval_benchmark(
+  fit_ls, X_te, test$duration, test$event, new.times
+)
+benchmark_nll <- eval_benchmark(
+  fit_nll, X_te, test$duration, test$event, new.times
+)
+
+objective_comparison <- rbind(
+  transform(
+    benchmark_ls$summary[benchmark_ls$summary$Model == "SuperSurv_Ensemble", ],
+    Fitting_Objective = "Brier"
+  ),
+  transform(
+    benchmark_nll$summary[benchmark_nll$summary$Model == "SuperSurv_Ensemble", ],
+    Fitting_Objective = "Log-loss"
+  )
+)
+objective_comparison[, c("Fitting_Objective", "IBS", "IPCW_LogLoss", "Uno_C", "iAUC")]
+
 ## ----predict-new--------------------------------------------------------------
 # Select 3 brand new patients from our test set
 new_patients <- X_te[1:6, ]
@@ -106,7 +139,7 @@ rownames(final_matrix) <- paste0("Patient_", 1:6)
 
 print(round(final_matrix, 4))
 
-## ----plot-predict, fig.align='center', fig.width=6, fig.height=5--------------
+## ----plot-predict, fig.align='center', fig.width=6, fig.height=5, eval=has_ggplot2----
 # Plot the predicted survival curves for our 3 new patients (Rows 1, 2, and 3)
 plot_predict(
   preds = ensemble_preds,

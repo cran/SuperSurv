@@ -46,7 +46,7 @@ if (FALSE) {
     model = fit,
     X_explain = X[1:10, , drop = FALSE],
     X_background = X[11:40, , drop = FALSE],
-    nsim = 5
+    nsim = 5, eval_time = 100
   )
 
   plot_global_importance(shap_values, top_n = 5)

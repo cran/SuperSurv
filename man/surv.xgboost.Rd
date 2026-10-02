@@ -19,6 +19,8 @@ surv.xgboost(
   min_child_weight = 5,
   lambda = 10,
   subsample = 0.7,
+  ties = c("breslow", "efron"),
+  survival_transform = c("exponential", "product_limit"),
   ...
 )
 }
@@ -50,6 +52,13 @@ surv.xgboost(
 \item{lambda}{L2 regularization term on weights (default: 10).}
 
 \item{subsample}{Subsample ratio of the training instances (default: 0.7).}
+
+\item{ties}{Tied-event approximation used for risk-score calibration:
+\code{"breslow"} (default) or \code{"efron"}.}
+
+\item{survival_transform}{Transformation from calibrated hazard increments
+to survival probabilities: \code{"exponential"} (default) or
+\code{"product_limit"}.}
 
 \item{...}{Additional arguments passed to \code{\link[xgboost]{xgb.train}}.}
 }

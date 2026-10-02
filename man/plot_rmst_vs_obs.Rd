@@ -51,7 +51,7 @@ plot_rmst_vs_obs(
   time_col = "duration",
   event_col = "event",
   times = new.times,
-  tau = 350
+  tau = 100
 )
 }
 }

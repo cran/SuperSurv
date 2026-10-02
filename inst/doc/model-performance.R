@@ -6,6 +6,7 @@ knitr::opts_chunk$set(
   fig.height = 5
 )
 has_rpart <- requireNamespace("rpart", quietly = TRUE)
+has_ggplot2 <- requireNamespace("ggplot2", quietly = TRUE)
 
 ## ----setup, message=FALSE, warning=FALSE--------------------------------------
 library(SuperSurv)
@@ -44,7 +45,7 @@ fit_supersurv <- SuperSurv(
 
 ## ----evaluate-performance-----------------------------------------------------
 # Evaluate performance directly using the fitted model and test data
-performance_results <- eval_summary(
+performance_results <- eval_benchmark(
   object = fit_supersurv,
   newdata = X_te,
   time = test$duration,
@@ -52,7 +53,10 @@ performance_results <- eval_summary(
   eval_times = new.times
 )
 
-## ----plot-benchmark, fig.align='center', fig.width=9, fig.height=3------------
+performance_results$summary
+head(performance_results$by_time)
+
+## ----plot-benchmark, fig.align='center', fig.width=9, fig.height=3, eval=has_ggplot2----
 plot_benchmark(
   object = fit_supersurv,
   newdata = X_te,
@@ -61,7 +65,7 @@ plot_benchmark(
   eval_times = new.times
 )
 
-## ----plot-calibration, fig.align='center'-------------------------------------
+## ----plot-calibration, fig.align='center', eval=has_ggplot2-------------------
 # Assess calibration specifically at Time = 150
 plot_calibration(
   object = fit_supersurv,

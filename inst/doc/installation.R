@@ -16,7 +16,7 @@ knitr::opts_chunk$set(
 ## ----load-package, eval=FALSE-------------------------------------------------
 # library(SuperSurv)
 # 
-# # See all 19 prediction models and 6 screening algorithms!
+# # See all 24 prediction models and 6 screening algorithms.
 # list_wrappers()
 
 ## ----install-suggests, eval=FALSE---------------------------------------------
@@ -25,8 +25,11 @@ knitr::opts_chunk$set(
 #   "survival",        # Classical Cox models
 #   "randomForestSRC", # Random Survival Forests
 #   "ranger",          # Fast Random Forests
+#   "grf",             # Generalized Random Forests
 #   "xgboost",         # Extreme Gradient Boosting
 #   "glmnet",          # Elastic Net & Penalized Regression
+#   "mboost",          # Component-Wise Cox Boosting
+#   "flexsurv",        # Flexible Parametric Survival Models
 #   "rpart",           # Decision Trees
 #   "survex"           # Time-Dependent XAI (Interpretability)
 # )

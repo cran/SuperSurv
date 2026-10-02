@@ -48,6 +48,7 @@ overflow: visible;
 }
 </style>
 <style type="text/css" data-origin="pandoc">
+html { -webkit-text-size-adjust: 100%; }
 pre > code.sourceCode { white-space: pre; position: relative; }
 pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
 pre > code.sourceCode > span:empty { height: 1.2em; }
@@ -426,6 +427,15 @@ prediction. When <code>control = list(saveFitLibrary = TRUE)</code>,
 <code>SuperSurv()</code> stores these fitted objects and
 <code>predict.SuperSurv()</code> later calls <code>predict()</code> on
 them.</p>
+<p>SuperSurv validates this contract at each cross-validation fold,
+during the full-data refit, and when predicting on new data. If a custom
+learner returns the wrong object type, omits <code>pred</code> or a
+required saved <code>fit</code>, returns a matrix with the wrong
+dimensions, or produces non-finite values or probabilities outside
+<code>[0, 1]</code>, the error identifies the learner, fitting stage,
+and expected shape. Screener outputs are similarly required to be
+complete logical vectors with one entry per input feature and at least
+one selected feature.</p>
 </div>
 <div id="prediction-method-contract" class="section level2">
 <h2>Prediction Method Contract</h2>
@@ -459,107 +469,212 @@ wrappers, but it is not exported; custom wrappers should either use a
 standard package prediction method that already returns survival curves
 or implement their own baseline-hazard calibration carefully.</p>
 </div>
+<div id="optional-additional-learners" class="section level2">
+<h2>Optional Additional Learners</h2>
+<p>The following adapters use the same wrapper contract and remain
+optional:</p>
+<table>
+<colgroup>
+<col width="25%" />
+<col width="25%" />
+<col width="25%" />
+<col width="25%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Wrapper</th>
+<th>Backend</th>
+<th>Prediction route</th>
+<th>Observation weights</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>surv.mboost</code></td>
+<td><code>mboost</code></td>
+<td>risk score plus weighted baseline-hazard calibration</td>
+<td>supported</td>
+</tr>
+<tr class="even">
+<td><code>surv.flexsurvspline</code></td>
+<td><code>flexsurv</code></td>
+<td>native flexible-parametric survival curve</td>
+<td>supported</td>
+</tr>
+<tr class="odd">
+<td><code>surv.flexsurvreg</code></td>
+<td><code>flexsurv</code></td>
+<td>native parametric survival curve, including generalized gamma</td>
+<td>supported</td>
+</tr>
+<tr class="even">
+<td><code>surv.survPen</code></td>
+<td><code>survPen</code></td>
+<td>native penalized smooth hazard survival curve</td>
+<td>uniform only</td>
+</tr>
+<tr class="odd">
+<td><code>surv.grf</code></td>
+<td><code>grf</code></td>
+<td>native generalized random-forest survival curve</td>
+<td>supported</td>
+</tr>
+<tr class="even">
+<td><code>surv.deepsurv</code></td>
+<td><code>survivalmodels</code> and Python <code>pycox</code></td>
+<td>native Cox neural-network survival curve</td>
+<td>uniform only</td>
+</tr>
+<tr class="odd">
+<td><code>surv.deephit</code></td>
+<td><code>survivalmodels</code> and Python <code>pycox</code></td>
+<td>native discrete-time neural-network survival curve</td>
+<td>uniform only</td>
+</tr>
+<tr class="even">
+<td><code>surv.coxtime</code></td>
+<td><code>survivalmodels</code> and Python <code>pycox</code></td>
+<td>native neural survival curve with time-dependent effects</td>
+<td>uniform only</td>
+</tr>
+</tbody>
+</table>
+<p>The DeepSurv, DeepHit, and Cox-Time adapters remain experimental;
+local smoke tests do not establish portability across R/Python
+configurations. Their backend spans R and Python. They require
+<code>survivalmodels</code>, <code>reticulate</code>, and importable
+Python modules <code>torch</code>, <code>torchtuples</code>, and
+<code>pycox</code>. SuperSurv never installs or changes a Python
+environment automatically. These adapters stop with an explicit error
+when the backend is unavailable or when nonuniform
+<code>obsWeights</code> are supplied; silently ignoring case weights
+would change the requested fit.</p>
+<p>Python fitted objects can be reused within the active R/Python
+session, but plain <code>saveRDS()</code> is not a portable way to store
+them. Prediction after restoring an invalid Python reference gives an
+explicit error. Native neural curves are mapped as right-continuous
+steps to requested times; extending the grid past observed follow-up
+does not establish reliable extrapolation.</p>
+<p>All of these wrappers can be tuned through <code>create_grid()</code>
+in the same way as other learners. Test a small direct wrapper fit
+before launching cross-validation, especially for a Python-backed
+learner.</p>
+<p><code>surv.survPen</code> uses a smooth baseline log hazard and
+linear feature effects by default. Supply a one-sided formula for
+nonlinear or time-varying effects, using <code>.supersurv_time</code>
+for follow-up time. For example:</p>
+<div class="sourceCode" id="cb4"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" tabindex="-1"></a><span class="co"># X contains x1 and x2. Use screen.all if naming features explicitly.</span></span>
+<span id="cb4-2"><a href="#cb4-2" tabindex="-1"></a>smooth_fit <span class="ot">&lt;-</span> <span class="fu">surv.survPen</span>(</span>
+<span id="cb4-3"><a href="#cb4-3" tabindex="-1"></a>  time, event, X, newdata, new.times,</span>
+<span id="cb4-4"><a href="#cb4-4" tabindex="-1"></a>  <span class="at">formula =</span> <span class="sc">~</span> <span class="fu">tensor</span>(.supersurv_time, x1, <span class="at">df =</span> <span class="fu">c</span>(<span class="dv">4</span>, <span class="dv">4</span>)) <span class="sc">+</span> x2</span>
+<span id="cb4-5"><a href="#cb4-5" tabindex="-1"></a>)</span></code></pre></div>
+<p>The smooth-model adapter rejects nonuniform observation weights
+because its backend does not expose case-weighted fitting. It is
+restricted to overall single-event, right-censored survival, not
+relative survival or left truncation. The quadrature order
+<code>n.legendre</code> controls numerical integration accuracy.</p>
+</div>
 <div id="minimal-custom-learner" class="section level2">
 <h2>Minimal Custom Learner</h2>
 <p>The following learner ignores covariates and fits a weighted
 Kaplan-Meier curve. It is intentionally simple, but it satisfies the
 full <code>SuperSurv()</code> learner contract.</p>
-<div class="sourceCode" id="cb4"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" tabindex="-1"></a>my.surv.km <span class="ot">&lt;-</span> <span class="cf">function</span>(time, event, X, newdata, new.times,</span>
-<span id="cb4-2"><a href="#cb4-2" tabindex="-1"></a>                       <span class="at">obsWeights =</span> <span class="cn">NULL</span>, <span class="at">id =</span> <span class="cn">NULL</span>, ...) {</span>
-<span id="cb4-3"><a href="#cb4-3" tabindex="-1"></a>  <span class="cf">if</span> (<span class="fu">is.null</span>(obsWeights)) {</span>
-<span id="cb4-4"><a href="#cb4-4" tabindex="-1"></a>    obsWeights <span class="ot">&lt;-</span> <span class="fu">rep</span>(<span class="dv">1</span>, <span class="fu">length</span>(time))</span>
-<span id="cb4-5"><a href="#cb4-5" tabindex="-1"></a>  }</span>
-<span id="cb4-6"><a href="#cb4-6" tabindex="-1"></a></span>
-<span id="cb4-7"><a href="#cb4-7" tabindex="-1"></a>  fit_km <span class="ot">&lt;-</span> survival<span class="sc">::</span><span class="fu">survfit</span>(</span>
-<span id="cb4-8"><a href="#cb4-8" tabindex="-1"></a>    survival<span class="sc">::</span><span class="fu">Surv</span>(time, event) <span class="sc">~</span> <span class="dv">1</span>,</span>
-<span id="cb4-9"><a href="#cb4-9" tabindex="-1"></a>    <span class="at">weights =</span> obsWeights</span>
-<span id="cb4-10"><a href="#cb4-10" tabindex="-1"></a>  )</span>
-<span id="cb4-11"><a href="#cb4-11" tabindex="-1"></a></span>
-<span id="cb4-12"><a href="#cb4-12" tabindex="-1"></a>  step_surv <span class="ot">&lt;-</span> stats<span class="sc">::</span><span class="fu">stepfun</span>(fit_km<span class="sc">$</span>time, <span class="fu">c</span>(<span class="dv">1</span>, fit_km<span class="sc">$</span>surv), <span class="at">right =</span> <span class="cn">FALSE</span>)</span>
-<span id="cb4-13"><a href="#cb4-13" tabindex="-1"></a>  surv_probs <span class="ot">&lt;-</span> <span class="fu">step_surv</span>(new.times)</span>
-<span id="cb4-14"><a href="#cb4-14" tabindex="-1"></a></span>
-<span id="cb4-15"><a href="#cb4-15" tabindex="-1"></a>  pred <span class="ot">&lt;-</span> <span class="fu">matrix</span>(</span>
-<span id="cb4-16"><a href="#cb4-16" tabindex="-1"></a>    surv_probs,</span>
-<span id="cb4-17"><a href="#cb4-17" tabindex="-1"></a>    <span class="at">nrow =</span> <span class="fu">nrow</span>(newdata),</span>
-<span id="cb4-18"><a href="#cb4-18" tabindex="-1"></a>    <span class="at">ncol =</span> <span class="fu">length</span>(new.times),</span>
-<span id="cb4-19"><a href="#cb4-19" tabindex="-1"></a>    <span class="at">byrow =</span> <span class="cn">TRUE</span></span>
-<span id="cb4-20"><a href="#cb4-20" tabindex="-1"></a>  )</span>
-<span id="cb4-21"><a href="#cb4-21" tabindex="-1"></a></span>
-<span id="cb4-22"><a href="#cb4-22" tabindex="-1"></a>  fit <span class="ot">&lt;-</span> <span class="fu">list</span>(<span class="at">object =</span> fit_km)</span>
-<span id="cb4-23"><a href="#cb4-23" tabindex="-1"></a>  <span class="fu">class</span>(fit) <span class="ot">&lt;-</span> <span class="st">&quot;my.surv.km&quot;</span></span>
-<span id="cb4-24"><a href="#cb4-24" tabindex="-1"></a></span>
-<span id="cb4-25"><a href="#cb4-25" tabindex="-1"></a>  <span class="fu">list</span>(<span class="at">pred =</span> pred, <span class="at">fit =</span> fit)</span>
-<span id="cb4-26"><a href="#cb4-26" tabindex="-1"></a>}</span>
-<span id="cb4-27"><a href="#cb4-27" tabindex="-1"></a></span>
-<span id="cb4-28"><a href="#cb4-28" tabindex="-1"></a>predict.my.surv.km <span class="ot">&lt;-</span> <span class="cf">function</span>(object, newdata, new.times, ...) {</span>
-<span id="cb4-29"><a href="#cb4-29" tabindex="-1"></a>  fit_km <span class="ot">&lt;-</span> object<span class="sc">$</span>object</span>
-<span id="cb4-30"><a href="#cb4-30" tabindex="-1"></a>  step_surv <span class="ot">&lt;-</span> stats<span class="sc">::</span><span class="fu">stepfun</span>(fit_km<span class="sc">$</span>time, <span class="fu">c</span>(<span class="dv">1</span>, fit_km<span class="sc">$</span>surv), <span class="at">right =</span> <span class="cn">FALSE</span>)</span>
-<span id="cb4-31"><a href="#cb4-31" tabindex="-1"></a>  surv_probs <span class="ot">&lt;-</span> <span class="fu">step_surv</span>(new.times)</span>
-<span id="cb4-32"><a href="#cb4-32" tabindex="-1"></a></span>
-<span id="cb4-33"><a href="#cb4-33" tabindex="-1"></a>  <span class="fu">matrix</span>(</span>
-<span id="cb4-34"><a href="#cb4-34" tabindex="-1"></a>    surv_probs,</span>
-<span id="cb4-35"><a href="#cb4-35" tabindex="-1"></a>    <span class="at">nrow =</span> <span class="fu">nrow</span>(newdata),</span>
-<span id="cb4-36"><a href="#cb4-36" tabindex="-1"></a>    <span class="at">ncol =</span> <span class="fu">length</span>(new.times),</span>
-<span id="cb4-37"><a href="#cb4-37" tabindex="-1"></a>    <span class="at">byrow =</span> <span class="cn">TRUE</span></span>
-<span id="cb4-38"><a href="#cb4-38" tabindex="-1"></a>  )</span>
-<span id="cb4-39"><a href="#cb4-39" tabindex="-1"></a>}</span></code></pre></div>
+<div class="sourceCode" id="cb5"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" tabindex="-1"></a>my.surv.km <span class="ot">&lt;-</span> <span class="cf">function</span>(time, event, X, newdata, new.times,</span>
+<span id="cb5-2"><a href="#cb5-2" tabindex="-1"></a>                       <span class="at">obsWeights =</span> <span class="cn">NULL</span>, <span class="at">id =</span> <span class="cn">NULL</span>, ...) {</span>
+<span id="cb5-3"><a href="#cb5-3" tabindex="-1"></a>  <span class="cf">if</span> (<span class="fu">is.null</span>(obsWeights)) {</span>
+<span id="cb5-4"><a href="#cb5-4" tabindex="-1"></a>    obsWeights <span class="ot">&lt;-</span> <span class="fu">rep</span>(<span class="dv">1</span>, <span class="fu">length</span>(time))</span>
+<span id="cb5-5"><a href="#cb5-5" tabindex="-1"></a>  }</span>
+<span id="cb5-6"><a href="#cb5-6" tabindex="-1"></a></span>
+<span id="cb5-7"><a href="#cb5-7" tabindex="-1"></a>  fit_km <span class="ot">&lt;-</span> survival<span class="sc">::</span><span class="fu">survfit</span>(</span>
+<span id="cb5-8"><a href="#cb5-8" tabindex="-1"></a>    survival<span class="sc">::</span><span class="fu">Surv</span>(time, event) <span class="sc">~</span> <span class="dv">1</span>,</span>
+<span id="cb5-9"><a href="#cb5-9" tabindex="-1"></a>    <span class="at">weights =</span> obsWeights</span>
+<span id="cb5-10"><a href="#cb5-10" tabindex="-1"></a>  )</span>
+<span id="cb5-11"><a href="#cb5-11" tabindex="-1"></a></span>
+<span id="cb5-12"><a href="#cb5-12" tabindex="-1"></a>  step_surv <span class="ot">&lt;-</span> stats<span class="sc">::</span><span class="fu">stepfun</span>(fit_km<span class="sc">$</span>time, <span class="fu">c</span>(<span class="dv">1</span>, fit_km<span class="sc">$</span>surv), <span class="at">right =</span> <span class="cn">FALSE</span>)</span>
+<span id="cb5-13"><a href="#cb5-13" tabindex="-1"></a>  surv_probs <span class="ot">&lt;-</span> <span class="fu">step_surv</span>(new.times)</span>
+<span id="cb5-14"><a href="#cb5-14" tabindex="-1"></a></span>
+<span id="cb5-15"><a href="#cb5-15" tabindex="-1"></a>  pred <span class="ot">&lt;-</span> <span class="fu">matrix</span>(</span>
+<span id="cb5-16"><a href="#cb5-16" tabindex="-1"></a>    surv_probs,</span>
+<span id="cb5-17"><a href="#cb5-17" tabindex="-1"></a>    <span class="at">nrow =</span> <span class="fu">nrow</span>(newdata),</span>
+<span id="cb5-18"><a href="#cb5-18" tabindex="-1"></a>    <span class="at">ncol =</span> <span class="fu">length</span>(new.times),</span>
+<span id="cb5-19"><a href="#cb5-19" tabindex="-1"></a>    <span class="at">byrow =</span> <span class="cn">TRUE</span></span>
+<span id="cb5-20"><a href="#cb5-20" tabindex="-1"></a>  )</span>
+<span id="cb5-21"><a href="#cb5-21" tabindex="-1"></a></span>
+<span id="cb5-22"><a href="#cb5-22" tabindex="-1"></a>  fit <span class="ot">&lt;-</span> <span class="fu">list</span>(<span class="at">object =</span> fit_km)</span>
+<span id="cb5-23"><a href="#cb5-23" tabindex="-1"></a>  <span class="fu">class</span>(fit) <span class="ot">&lt;-</span> <span class="st">&quot;my.surv.km&quot;</span></span>
+<span id="cb5-24"><a href="#cb5-24" tabindex="-1"></a></span>
+<span id="cb5-25"><a href="#cb5-25" tabindex="-1"></a>  <span class="fu">list</span>(<span class="at">pred =</span> pred, <span class="at">fit =</span> fit)</span>
+<span id="cb5-26"><a href="#cb5-26" tabindex="-1"></a>}</span>
+<span id="cb5-27"><a href="#cb5-27" tabindex="-1"></a></span>
+<span id="cb5-28"><a href="#cb5-28" tabindex="-1"></a>predict.my.surv.km <span class="ot">&lt;-</span> <span class="cf">function</span>(object, newdata, new.times, ...) {</span>
+<span id="cb5-29"><a href="#cb5-29" tabindex="-1"></a>  fit_km <span class="ot">&lt;-</span> object<span class="sc">$</span>object</span>
+<span id="cb5-30"><a href="#cb5-30" tabindex="-1"></a>  step_surv <span class="ot">&lt;-</span> stats<span class="sc">::</span><span class="fu">stepfun</span>(fit_km<span class="sc">$</span>time, <span class="fu">c</span>(<span class="dv">1</span>, fit_km<span class="sc">$</span>surv), <span class="at">right =</span> <span class="cn">FALSE</span>)</span>
+<span id="cb5-31"><a href="#cb5-31" tabindex="-1"></a>  surv_probs <span class="ot">&lt;-</span> <span class="fu">step_surv</span>(new.times)</span>
+<span id="cb5-32"><a href="#cb5-32" tabindex="-1"></a></span>
+<span id="cb5-33"><a href="#cb5-33" tabindex="-1"></a>  <span class="fu">matrix</span>(</span>
+<span id="cb5-34"><a href="#cb5-34" tabindex="-1"></a>    surv_probs,</span>
+<span id="cb5-35"><a href="#cb5-35" tabindex="-1"></a>    <span class="at">nrow =</span> <span class="fu">nrow</span>(newdata),</span>
+<span id="cb5-36"><a href="#cb5-36" tabindex="-1"></a>    <span class="at">ncol =</span> <span class="fu">length</span>(new.times),</span>
+<span id="cb5-37"><a href="#cb5-37" tabindex="-1"></a>    <span class="at">byrow =</span> <span class="cn">TRUE</span></span>
+<span id="cb5-38"><a href="#cb5-38" tabindex="-1"></a>  )</span>
+<span id="cb5-39"><a href="#cb5-39" tabindex="-1"></a>}</span></code></pre></div>
 <p>You can test the wrapper outside the ensemble before adding it to a
 library:</p>
-<div class="sourceCode" id="cb5"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" tabindex="-1"></a><span class="fu">data</span>(<span class="st">&quot;metabric&quot;</span>, <span class="at">package =</span> <span class="st">&quot;SuperSurv&quot;</span>)</span>
-<span id="cb5-2"><a href="#cb5-2" tabindex="-1"></a>dat <span class="ot">&lt;-</span> metabric[<span class="dv">1</span><span class="sc">:</span><span class="dv">40</span>, ]</span>
-<span id="cb5-3"><a href="#cb5-3" tabindex="-1"></a>x_cols <span class="ot">&lt;-</span> <span class="fu">grep</span>(<span class="st">&quot;^x&quot;</span>, <span class="fu">names</span>(dat))[<span class="dv">1</span><span class="sc">:</span><span class="dv">3</span>]</span>
-<span id="cb5-4"><a href="#cb5-4" tabindex="-1"></a>X <span class="ot">&lt;-</span> dat[, x_cols, drop <span class="ot">=</span> <span class="cn">FALSE</span>]</span>
-<span id="cb5-5"><a href="#cb5-5" tabindex="-1"></a>times <span class="ot">&lt;-</span> <span class="fu">seq</span>(<span class="dv">50</span>, <span class="dv">150</span>, <span class="at">by =</span> <span class="dv">50</span>)</span>
-<span id="cb5-6"><a href="#cb5-6" tabindex="-1"></a></span>
-<span id="cb5-7"><a href="#cb5-7" tabindex="-1"></a>wrapper_out <span class="ot">&lt;-</span> <span class="fu">my.surv.km</span>(</span>
-<span id="cb5-8"><a href="#cb5-8" tabindex="-1"></a>  <span class="at">time =</span> dat<span class="sc">$</span>duration,</span>
-<span id="cb5-9"><a href="#cb5-9" tabindex="-1"></a>  <span class="at">event =</span> dat<span class="sc">$</span>event,</span>
-<span id="cb5-10"><a href="#cb5-10" tabindex="-1"></a>  <span class="at">X =</span> X,</span>
-<span id="cb5-11"><a href="#cb5-11" tabindex="-1"></a>  <span class="at">newdata =</span> X[<span class="dv">1</span><span class="sc">:</span><span class="dv">5</span>, , <span class="at">drop =</span> <span class="cn">FALSE</span>],</span>
-<span id="cb5-12"><a href="#cb5-12" tabindex="-1"></a>  <span class="at">new.times =</span> times</span>
-<span id="cb5-13"><a href="#cb5-13" tabindex="-1"></a>)</span>
-<span id="cb5-14"><a href="#cb5-14" tabindex="-1"></a></span>
-<span id="cb5-15"><a href="#cb5-15" tabindex="-1"></a><span class="fu">dim</span>(wrapper_out[[<span class="st">&quot;pred&quot;</span>]])</span>
-<span id="cb5-16"><a href="#cb5-16" tabindex="-1"></a><span class="co">#&gt; [1] 5 3</span></span>
-<span id="cb5-17"><a href="#cb5-17" tabindex="-1"></a><span class="fu">dim</span>(<span class="fu">predict</span>(wrapper_out[[<span class="st">&quot;fit&quot;</span>]], <span class="at">newdata =</span> X[<span class="dv">1</span><span class="sc">:</span><span class="dv">5</span>, , <span class="at">drop =</span> <span class="cn">FALSE</span>], <span class="at">new.times =</span> times))</span>
-<span id="cb5-18"><a href="#cb5-18" tabindex="-1"></a><span class="co">#&gt; [1] 5 3</span></span></code></pre></div>
+<div class="sourceCode" id="cb6"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb6-1"><a href="#cb6-1" tabindex="-1"></a><span class="fu">data</span>(<span class="st">&quot;metabric&quot;</span>, <span class="at">package =</span> <span class="st">&quot;SuperSurv&quot;</span>)</span>
+<span id="cb6-2"><a href="#cb6-2" tabindex="-1"></a>dat <span class="ot">&lt;-</span> metabric[<span class="dv">1</span><span class="sc">:</span><span class="dv">40</span>, ]</span>
+<span id="cb6-3"><a href="#cb6-3" tabindex="-1"></a>x_cols <span class="ot">&lt;-</span> <span class="fu">grep</span>(<span class="st">&quot;^x&quot;</span>, <span class="fu">names</span>(dat))[<span class="dv">1</span><span class="sc">:</span><span class="dv">3</span>]</span>
+<span id="cb6-4"><a href="#cb6-4" tabindex="-1"></a>X <span class="ot">&lt;-</span> dat[, x_cols, drop <span class="ot">=</span> <span class="cn">FALSE</span>]</span>
+<span id="cb6-5"><a href="#cb6-5" tabindex="-1"></a>times <span class="ot">&lt;-</span> <span class="fu">seq</span>(<span class="dv">50</span>, <span class="dv">150</span>, <span class="at">by =</span> <span class="dv">50</span>)</span>
+<span id="cb6-6"><a href="#cb6-6" tabindex="-1"></a></span>
+<span id="cb6-7"><a href="#cb6-7" tabindex="-1"></a>wrapper_out <span class="ot">&lt;-</span> <span class="fu">my.surv.km</span>(</span>
+<span id="cb6-8"><a href="#cb6-8" tabindex="-1"></a>  <span class="at">time =</span> dat<span class="sc">$</span>duration,</span>
+<span id="cb6-9"><a href="#cb6-9" tabindex="-1"></a>  <span class="at">event =</span> dat<span class="sc">$</span>event,</span>
+<span id="cb6-10"><a href="#cb6-10" tabindex="-1"></a>  <span class="at">X =</span> X,</span>
+<span id="cb6-11"><a href="#cb6-11" tabindex="-1"></a>  <span class="at">newdata =</span> X[<span class="dv">1</span><span class="sc">:</span><span class="dv">5</span>, , <span class="at">drop =</span> <span class="cn">FALSE</span>],</span>
+<span id="cb6-12"><a href="#cb6-12" tabindex="-1"></a>  <span class="at">new.times =</span> times</span>
+<span id="cb6-13"><a href="#cb6-13" tabindex="-1"></a>)</span>
+<span id="cb6-14"><a href="#cb6-14" tabindex="-1"></a></span>
+<span id="cb6-15"><a href="#cb6-15" tabindex="-1"></a><span class="fu">dim</span>(wrapper_out[[<span class="st">&quot;pred&quot;</span>]])</span>
+<span id="cb6-16"><a href="#cb6-16" tabindex="-1"></a><span class="co">#&gt; [1] 5 3</span></span>
+<span id="cb6-17"><a href="#cb6-17" tabindex="-1"></a><span class="fu">dim</span>(<span class="fu">predict</span>(wrapper_out[[<span class="st">&quot;fit&quot;</span>]], <span class="at">newdata =</span> X[<span class="dv">1</span><span class="sc">:</span><span class="dv">5</span>, , <span class="at">drop =</span> <span class="cn">FALSE</span>], <span class="at">new.times =</span> times))</span>
+<span id="cb6-18"><a href="#cb6-18" tabindex="-1"></a><span class="co">#&gt; [1] 5 3</span></span></code></pre></div>
 <p>The custom learner can be mixed with built-in learners:</p>
-<div class="sourceCode" id="cb6"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb6-1"><a href="#cb6-1" tabindex="-1"></a>fit <span class="ot">&lt;-</span> <span class="fu">SuperSurv</span>(</span>
-<span id="cb6-2"><a href="#cb6-2" tabindex="-1"></a>  <span class="at">time =</span> train<span class="sc">$</span>duration,</span>
-<span id="cb6-3"><a href="#cb6-3" tabindex="-1"></a>  <span class="at">event =</span> train<span class="sc">$</span>event,</span>
-<span id="cb6-4"><a href="#cb6-4" tabindex="-1"></a>  <span class="at">X =</span> X_train,</span>
-<span id="cb6-5"><a href="#cb6-5" tabindex="-1"></a>  <span class="at">newdata =</span> X_test,</span>
-<span id="cb6-6"><a href="#cb6-6" tabindex="-1"></a>  <span class="at">new.times =</span> <span class="fu">seq</span>(<span class="dv">50</span>, <span class="dv">300</span>, <span class="at">by =</span> <span class="dv">50</span>),</span>
-<span id="cb6-7"><a href="#cb6-7" tabindex="-1"></a>  <span class="at">event.library =</span> <span class="fu">c</span>(<span class="st">&quot;surv.coxph&quot;</span>, <span class="st">&quot;my.surv.km&quot;</span>),</span>
-<span id="cb6-8"><a href="#cb6-8" tabindex="-1"></a>  <span class="at">cens.library =</span> <span class="fu">c</span>(<span class="st">&quot;surv.coxph&quot;</span>),</span>
-<span id="cb6-9"><a href="#cb6-9" tabindex="-1"></a>  <span class="at">control =</span> <span class="fu">list</span>(<span class="at">saveFitLibrary =</span> <span class="cn">TRUE</span>)</span>
-<span id="cb6-10"><a href="#cb6-10" tabindex="-1"></a>)</span>
-<span id="cb6-11"><a href="#cb6-11" tabindex="-1"></a></span>
-<span id="cb6-12"><a href="#cb6-12" tabindex="-1"></a><span class="fu">event_weights</span>(fit)</span></code></pre></div>
+<div class="sourceCode" id="cb7"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" tabindex="-1"></a>fit <span class="ot">&lt;-</span> <span class="fu">SuperSurv</span>(</span>
+<span id="cb7-2"><a href="#cb7-2" tabindex="-1"></a>  <span class="at">time =</span> train<span class="sc">$</span>duration,</span>
+<span id="cb7-3"><a href="#cb7-3" tabindex="-1"></a>  <span class="at">event =</span> train<span class="sc">$</span>event,</span>
+<span id="cb7-4"><a href="#cb7-4" tabindex="-1"></a>  <span class="at">X =</span> X_train,</span>
+<span id="cb7-5"><a href="#cb7-5" tabindex="-1"></a>  <span class="at">newdata =</span> X_test,</span>
+<span id="cb7-6"><a href="#cb7-6" tabindex="-1"></a>  <span class="at">new.times =</span> <span class="fu">seq</span>(<span class="dv">50</span>, <span class="dv">300</span>, <span class="at">by =</span> <span class="dv">50</span>),</span>
+<span id="cb7-7"><a href="#cb7-7" tabindex="-1"></a>  <span class="at">event.library =</span> <span class="fu">c</span>(<span class="st">&quot;surv.coxph&quot;</span>, <span class="st">&quot;my.surv.km&quot;</span>),</span>
+<span id="cb7-8"><a href="#cb7-8" tabindex="-1"></a>  <span class="at">cens.library =</span> <span class="fu">c</span>(<span class="st">&quot;surv.coxph&quot;</span>),</span>
+<span id="cb7-9"><a href="#cb7-9" tabindex="-1"></a>  <span class="at">control =</span> <span class="fu">list</span>(<span class="at">saveFitLibrary =</span> <span class="cn">TRUE</span>)</span>
+<span id="cb7-10"><a href="#cb7-10" tabindex="-1"></a>)</span>
+<span id="cb7-11"><a href="#cb7-11" tabindex="-1"></a></span>
+<span id="cb7-12"><a href="#cb7-12" tabindex="-1"></a><span class="fu">event_weights</span>(fit)</span></code></pre></div>
 </div>
 <div id="screening-method-contract" class="section level2">
 <h2>Screening Method Contract</h2>
 <p>Screening methods are also supplied by name. A screener should accept
 the same basic training inputs and return a logical vector with one
 value per column of <code>X</code>:</p>
-<div class="sourceCode" id="cb7"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" tabindex="-1"></a>my.screen.first3 <span class="ot">&lt;-</span> <span class="cf">function</span>(time, event, X, <span class="at">obsWeights =</span> <span class="cn">NULL</span>, <span class="at">id =</span> <span class="cn">NULL</span>, ...) {</span>
-<span id="cb7-2"><a href="#cb7-2" tabindex="-1"></a>  keep <span class="ot">&lt;-</span> <span class="fu">rep</span>(<span class="cn">FALSE</span>, <span class="fu">ncol</span>(X))</span>
-<span id="cb7-3"><a href="#cb7-3" tabindex="-1"></a>  keep[<span class="fu">seq_len</span>(<span class="fu">min</span>(<span class="dv">3</span>, <span class="fu">ncol</span>(X)))] <span class="ot">&lt;-</span> <span class="cn">TRUE</span></span>
-<span id="cb7-4"><a href="#cb7-4" tabindex="-1"></a>  <span class="fu">names</span>(keep) <span class="ot">&lt;-</span> <span class="fu">names</span>(X)</span>
-<span id="cb7-5"><a href="#cb7-5" tabindex="-1"></a>  keep</span>
-<span id="cb7-6"><a href="#cb7-6" tabindex="-1"></a>}</span></code></pre></div>
+<div class="sourceCode" id="cb8"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" tabindex="-1"></a>my.screen.first3 <span class="ot">&lt;-</span> <span class="cf">function</span>(time, event, X, <span class="at">obsWeights =</span> <span class="cn">NULL</span>, <span class="at">id =</span> <span class="cn">NULL</span>, ...) {</span>
+<span id="cb8-2"><a href="#cb8-2" tabindex="-1"></a>  keep <span class="ot">&lt;-</span> <span class="fu">rep</span>(<span class="cn">FALSE</span>, <span class="fu">ncol</span>(X))</span>
+<span id="cb8-3"><a href="#cb8-3" tabindex="-1"></a>  keep[<span class="fu">seq_len</span>(<span class="fu">min</span>(<span class="dv">3</span>, <span class="fu">ncol</span>(X)))] <span class="ot">&lt;-</span> <span class="cn">TRUE</span></span>
+<span id="cb8-4"><a href="#cb8-4" tabindex="-1"></a>  <span class="fu">names</span>(keep) <span class="ot">&lt;-</span> <span class="fu">names</span>(X)</span>
+<span id="cb8-5"><a href="#cb8-5" tabindex="-1"></a>  keep</span>
+<span id="cb8-6"><a href="#cb8-6" tabindex="-1"></a>}</span></code></pre></div>
 <p>Use a list entry to pair a learner with one or more screeners:</p>
-<div class="sourceCode" id="cb8"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" tabindex="-1"></a>fit <span class="ot">&lt;-</span> <span class="fu">SuperSurv</span>(</span>
-<span id="cb8-2"><a href="#cb8-2" tabindex="-1"></a>  <span class="at">time =</span> train<span class="sc">$</span>duration,</span>
-<span id="cb8-3"><a href="#cb8-3" tabindex="-1"></a>  <span class="at">event =</span> train<span class="sc">$</span>event,</span>
-<span id="cb8-4"><a href="#cb8-4" tabindex="-1"></a>  <span class="at">X =</span> X_train,</span>
-<span id="cb8-5"><a href="#cb8-5" tabindex="-1"></a>  <span class="at">newdata =</span> X_test,</span>
-<span id="cb8-6"><a href="#cb8-6" tabindex="-1"></a>  <span class="at">new.times =</span> <span class="fu">seq</span>(<span class="dv">50</span>, <span class="dv">300</span>, <span class="at">by =</span> <span class="dv">50</span>),</span>
-<span id="cb8-7"><a href="#cb8-7" tabindex="-1"></a>  <span class="at">event.library =</span> <span class="fu">list</span>(<span class="fu">c</span>(<span class="st">&quot;surv.coxph&quot;</span>, <span class="st">&quot;screen.all&quot;</span>, <span class="st">&quot;my.screen.first3&quot;</span>)),</span>
-<span id="cb8-8"><a href="#cb8-8" tabindex="-1"></a>  <span class="at">cens.library =</span> <span class="fu">c</span>(<span class="st">&quot;surv.coxph&quot;</span>)</span>
-<span id="cb8-9"><a href="#cb8-9" tabindex="-1"></a>)</span>
-<span id="cb8-10"><a href="#cb8-10" tabindex="-1"></a></span>
-<span id="cb8-11"><a href="#cb8-11" tabindex="-1"></a><span class="fu">selected_variables</span>(fit, <span class="at">learner =</span> <span class="dv">2</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb9"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" tabindex="-1"></a>fit <span class="ot">&lt;-</span> <span class="fu">SuperSurv</span>(</span>
+<span id="cb9-2"><a href="#cb9-2" tabindex="-1"></a>  <span class="at">time =</span> train<span class="sc">$</span>duration,</span>
+<span id="cb9-3"><a href="#cb9-3" tabindex="-1"></a>  <span class="at">event =</span> train<span class="sc">$</span>event,</span>
+<span id="cb9-4"><a href="#cb9-4" tabindex="-1"></a>  <span class="at">X =</span> X_train,</span>
+<span id="cb9-5"><a href="#cb9-5" tabindex="-1"></a>  <span class="at">newdata =</span> X_test,</span>
+<span id="cb9-6"><a href="#cb9-6" tabindex="-1"></a>  <span class="at">new.times =</span> <span class="fu">seq</span>(<span class="dv">50</span>, <span class="dv">300</span>, <span class="at">by =</span> <span class="dv">50</span>),</span>
+<span id="cb9-7"><a href="#cb9-7" tabindex="-1"></a>  <span class="at">event.library =</span> <span class="fu">list</span>(<span class="fu">c</span>(<span class="st">&quot;surv.coxph&quot;</span>, <span class="st">&quot;screen.all&quot;</span>, <span class="st">&quot;my.screen.first3&quot;</span>)),</span>
+<span id="cb9-8"><a href="#cb9-8" tabindex="-1"></a>  <span class="at">cens.library =</span> <span class="fu">c</span>(<span class="st">&quot;surv.coxph&quot;</span>)</span>
+<span id="cb9-9"><a href="#cb9-9" tabindex="-1"></a>)</span>
+<span id="cb9-10"><a href="#cb9-10" tabindex="-1"></a></span>
+<span id="cb9-11"><a href="#cb9-11" tabindex="-1"></a><span class="fu">selected_variables</span>(fit, <span class="at">learner =</span> <span class="dv">2</span>)</span></code></pre></div>
 </div>
 <div id="development-checklist" class="section level2">
 <h2>Development Checklist</h2>
@@ -568,6 +683,7 @@ value per column of <code>X</code>:</p>
 <li><code>pred</code> is a numeric matrix with dimensions
 <code>nrow(newdata)</code> by <code>length(new.times)</code>,</li>
 <li>predictions are on the survival-probability scale,</li>
+<li>all prediction entries are finite and in <code>[0, 1]</code>,</li>
 <li><code>predict(wrapper_out[[&quot;fit&quot;]], newdata, new.times)</code>
 returns the same shape when saved fits are needed,</li>
 <li>the wrapper tolerates <code>obsWeights = NULL</code> and
