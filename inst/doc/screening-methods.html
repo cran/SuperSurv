@@ -48,7 +48,6 @@ overflow: visible;
 }
 </style>
 <style type="text/css" data-origin="pandoc">
-html { -webkit-text-size-adjust: 100%; }
 pre > code.sourceCode { white-space: pre; position: relative; }
 pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
 pre > code.sourceCode > span:empty { height: 1.2em; }
@@ -421,11 +420,11 @@ and screening:</p>
 <span id="cb2-7"><a href="#cb2-7" tabindex="-1"></a>)</span>
 <span id="cb2-8"><a href="#cb2-8" tabindex="-1"></a></span>
 <span id="cb2-9"><a href="#cb2-9" tabindex="-1"></a><span class="cf">if</span> (has_glmnet) {</span>
-<span id="cb2-10"><a href="#cb2-10" tabindex="-1"></a>  my_screen_library[[<span class="fu">length</span>(my_screen_library) <span class="sc">+</span> <span class="dv">1</span><span class="dt">L</span>]] <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="st">&quot;surv.weibull&quot;</span>, <span class="st">&quot;screen.elasticnet&quot;</span>)</span>
+<span id="cb2-10"><a href="#cb2-10" tabindex="-1"></a>  my_screen_library[[<span class="fu">length</span>(my_screen_library) <span class="sc">+</span> 1L]] <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="st">&quot;surv.weibull&quot;</span>, <span class="st">&quot;screen.elasticnet&quot;</span>)</span>
 <span id="cb2-11"><a href="#cb2-11" tabindex="-1"></a>}</span>
 <span id="cb2-12"><a href="#cb2-12" tabindex="-1"></a></span>
 <span id="cb2-13"><a href="#cb2-13" tabindex="-1"></a><span class="cf">if</span> (has_rpart) {</span>
-<span id="cb2-14"><a href="#cb2-14" tabindex="-1"></a>  my_screen_library[[<span class="fu">length</span>(my_screen_library) <span class="sc">+</span> <span class="dv">1</span><span class="dt">L</span>]] <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="st">&quot;surv.rpart&quot;</span>, <span class="st">&quot;screen.var&quot;</span>)</span>
+<span id="cb2-14"><a href="#cb2-14" tabindex="-1"></a>  my_screen_library[[<span class="fu">length</span>(my_screen_library) <span class="sc">+</span> 1L]] <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="st">&quot;surv.rpart&quot;</span>, <span class="st">&quot;screen.var&quot;</span>)</span>
 <span id="cb2-15"><a href="#cb2-15" tabindex="-1"></a>}</span>
 <span id="cb2-16"><a href="#cb2-16" tabindex="-1"></a></span>
 <span id="cb2-17"><a href="#cb2-17" tabindex="-1"></a><span class="co"># For the censoring library, we use an unscreened approach </span></span>
